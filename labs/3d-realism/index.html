@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 真实感交互对比实验室 V2.2 · Ethan J</title>
+  <meta
+    name="description"
+    content="四关对照实验，亲手看懂假自发光、错误金属度、粗糙凹凸、环境补光、模拟接触阴影与色彩映射如何决定 3D 质感。"
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%230f1011' stroke='%235e6ad2' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%235e6ad2'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Linear Top Nav (56px, #010102 + 1px #23252a) -->
+  <header class="top-nav">
+    <div class="top-nav-inner">
+      <div class="brand-group">
+        <a class="brand-mark" href="#top">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>Ethan J · 3D 真实感实验室</span>
+        </a>
+        <span class="status-badge">V2.2 · 单变量对照</span>
+      </div>
+
+      <div class="nav-mode-switch" role="group" aria-label="学习模式切换">
+        <button type="button" class="mode-tab is-active" id="nav-btn-guided">闯关引导</button>
+        <button type="button" class="mode-tab" id="nav-btn-sandbox">自由实验</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="page-main">
+    <div class="container">
+      <!-- Compact Header + 4-Step Progress Bar -->
+      <section class="header-strip">
+        <h1 class="page-title">为什么 3D 画面发灰、像塑料？</h1>
+        <nav class="step-bar" id="step-bar" aria-label="实验关卡进度">
+          <button type="button" class="step-pill is-active" data-stage="1">1 自发光</button>
+          <button type="button" class="step-pill" data-stage="2a">2 材质</button>
+          <button type="button" class="step-pill" data-stage="3a">3 光影</button>
+          <button type="button" class="step-pill" data-stage="4">4 色彩</button>
+          <button type="button" class="step-pill" data-stage="summary">总览</button>
+        </nav>
+      </section>
+
+      <!-- Main Stage Panel (#0f1011, 1px hairline #23252a) -->
+      <section class="studio-panel" aria-label="3D 交互对比工作区">
+        <!-- Sandbox-only top bar (hidden during guided stages 1-4) -->
+        <div class="sandbox-toolbar" id="sandbox-toolbar" hidden>
+          <div class="toolbar-cluster" role="group" aria-label="整体预设">
+            <button type="button" class="btn-subtle" id="sb-preset-ai">问题示例</button>
+            <button type="button" class="btn-subtle is-active" id="sb-preset-polished">精修预设</button>
+          </div>
+          <div class="toolbar-cluster" role="group" aria-label="视图模式">
+            <button type="button" class="btn-subtle is-active" id="sb-view-split">左右分屏对比</button>
+            <button type="button" class="btn-subtle" id="sb-view-single">360° 单屏调参</button>
+          </div>
+          <div class="toolbar-cluster" role="group" aria-label="测试场景与镜头">
+            <button type="button" class="btn-subtle is-active" id="sb-scene-pavilion">中式亭台</button>
+            <button type="button" class="btn-subtle" id="sb-scene-spheres">同材质双球</button>
+            <button type="button" class="btn-subtle" id="sb-reset-cam">重置镜头</button>
+            <button type="button" class="btn-subtle" id="sb-toggle-water">暂停水波</button>
+          </div>
+        </div>
+
+        <!-- 3D Viewport -->
+        <div class="viewport-wrap" id="viewport-wrap">
+          <canvas id="webgl-canvas" aria-label="3D 真实感对比画布"></canvas>
+
+          <!-- Split Overlay -->
+          <div class="split-overlay" id="split-overlay" hidden>
+            <div class="canvas-badge badge-left" id="split-left-badge">
+              <span class="badge-dot dot-before"></span>
+              <span id="split-left-text">左：修复前</span>
+            </div>
+            <div class="canvas-badge badge-right" id="split-right-badge">
+              <span class="badge-dot dot-after"></span>
+              <span id="split-right-text">右：已修复</span>
+            </div>
+
+            <div
+              class="split-divider"
+              id="split-divider"
+              role="slider"
+              aria-label="左右分屏对比分割线"
+              aria-valuemin="10"
+              aria-valuemax="90"
+              aria-valuenow="50"
+              tabindex="0"
+            >
+              <div class="split-handle" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path d="M5.5 4L2 8L5.5 12M10.5 4L14 8L10.5 12" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Single-View Badge -->
+          <div class="canvas-badge badge-left" id="single-badge">
+            <span class="badge-dot dot-before" id="single-badge-dot"></span>
+            <span id="single-badge-text">当前：修复前（先看问题）</span>
+          </div>
+
+          <!-- Hold-Before Fullscreen Blink Overlay -->
+          <div class="canvas-badge badge-hold" id="hold-badge" hidden>
+            <span class="badge-dot dot-before"></span>
+            <span>正在按住对照：修复前</span>
+          </div>
+
+          <!-- Specimen Legend for Dual Spheres -->
+          <div class="specimen-legend" id="specimen-legend" hidden>
+            <span id="specimen-legend-text">双球同材质：琉璃瓦 · 中央小柱为真金属（Gold）参照</span>
+          </div>
+
+          <!-- Hint (shown only in Split mode when dragging divider is available) -->
+          <div class="viewport-hint" id="viewport-hint" hidden>
+            拖动竖线对比左右 · 左键可旋转视角
+          </div>
+
+          <div class="webgl-fallback" id="webgl-fallback" hidden>
+            <p>当前浏览器未启用 WebGL，无法渲染实时 3D 场景。请使用最新版 Chrome / Edge 开启硬件加速后刷新。</p>
+          </div>
+        </div>
+
+        <!-- Guided Action & Observation Bar (Shown in Stages 1–4 + Summary) -->
+        <div class="guided-dock" id="guided-dock">
+          <div class="guided-head">
+            <div class="guided-copy">
+              <div class="guided-kicker-row">
+                <span class="stage-kicker" id="stage-kicker">第 1 关 / 共 4 关</span>
+                <span class="diff-chip" id="stage-diff-chip">单一变量：仅调整 假自发光</span>
+              </div>
+              <h2 class="guided-question" id="guided-question" aria-live="polite">
+                看屋檐下背光的红柱与左侧树荫。关闭假自发光后，背光面有什么变化？
+              </h2>
+            </div>
+
+            <div class="guided-actions">
+              <button type="button" class="btn-primary" id="btn-primary-fix">
+                关闭假自发光
+              </button>
+              <button type="button" class="btn-secondary" id="btn-hold-before" hidden>
+                按住看修复前
+              </button>
+              <div class="nav-step-btns">
+                <button type="button" class="btn-ghost" id="btn-prev-stage" disabled>上一关</button>
+                <button type="button" class="btn-secondary" id="btn-next-stage">下一关 →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage-specific fine-tuning slot (kept compact; hidden until fix applied or in Stage 4) -->
+          <div class="stage-tuner" id="stage-tuner" hidden>
+            <!-- Specimen switcher for 2A / 2B -->
+            <div class="tuner-specimens" id="tuner-specimens" hidden>
+              <span class="tuner-label">切换同材质标本：</span>
+              <div class="seg-group" role="group" aria-label="材质标本">
+                <button type="button" class="seg-btn is-active" data-specimen="tile">琉璃瓦</button>
+                <button type="button" class="seg-btn" data-specimen="marble">汉白玉</button>
+                <button type="button" class="seg-btn" data-specimen="wood">朱漆木</button>
+              </div>
+            </div>
+
+            <!-- Single parameter slider for Stages 1, 2A, 2B, 3A, 3B -->
+            <div class="tuner-slider-wrap" id="tuner-slider-wrap">
+              <div class="tuner-label-row">
+                <label class="tuner-label" id="tuner-slider-label" for="guided-slider">假自发光强度</label>
+                <output class="mono-readout" id="tuner-slider-val" for="guided-slider">0.16</output>
+              </div>
+              <input type="range" id="guided-slider" min="0" max="0.25" step="0.01" value="0.16" />
+            </div>
+
+            <!-- Stage 4 ToneMapping + Independent Exposure -->
+            <div class="tuner-color-wrap" id="tuner-color-wrap" hidden>
+              <div class="tuner-color-row">
+                <span class="tuner-label">固定同一曝光，直比色彩映射：</span>
+                <div class="seg-group" role="group" aria-label="色彩映射算法">
+                  <button type="button" class="seg-btn" data-tm="linear">Linear 线性</button>
+                  <button type="button" class="seg-btn" data-tm="aces">ACES Filmic</button>
+                  <button type="button" class="seg-btn is-active" data-tm="agx">AgX</button>
+                </div>
+              </div>
+              <div class="tuner-slider-wrap">
+                <div class="tuner-label-row">
+                  <label class="tuner-label" for="stage4-exposure-slider">曝光单独测试（左右保持同步曝光）</label>
+                  <output class="mono-readout" id="stage4-exposure-val" for="stage4-exposure-slider">1.28</output>
+                </div>
+                <input type="range" id="stage4-exposure-slider" min="0.70" max="1.60" step="0.02" value="1.28" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Factual Left vs Right Telemetry Strip -->
+          <div class="diff-strip" id="diff-strip" hidden>
+            <div class="diff-cell">
+              <span class="diff-key">左侧对照（修复前）</span>
+              <span class="diff-val mono-readout" id="readout-left">假自发光 0.16</span>
+            </div>
+            <div class="diff-cell">
+              <span class="diff-key">右侧当前</span>
+              <span class="diff-val mono-readout" id="readout-right">假自发光 0.16</span>
+            </div>
+            <div class="diff-cell">
+              <span class="diff-key"><span id="conditions-label">两侧相同的设置</span></span>
+              <span class="diff-val" id="readout-invariant">金属度 0 · 细节 100% · 补光 0.28 · 接触阴影 100% · AgX</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full Sandbox Controls (Visible ONLY in 自由实验 mode) -->
+        <div class="sandbox-dock" id="sandbox-dock" hidden>
+          <div class="sandbox-grid">
+            <div class="sb-control">
+              <div class="tuner-label-row">
+                <label for="sb-emission">01 · 假自发光强度</label>
+                <output class="mono-readout" id="sb-val-emission">0.00</output>
+              </div>
+              <input type="range" id="sb-emission" min="0" max="0.25" step="0.01" value="0" />
+            </div>
+
+            <div class="sb-control">
+              <div class="tuner-label-row">
+                <label for="sb-metalness">02A · 非金属错设金属度</label>
+                <output class="mono-readout" id="sb-val-metalness">0.00</output>
+              </div>
+              <input type="range" id="sb-metalness" min="0" max="0.65" step="0.01" value="0" />
+            </div>
+
+            <div class="sb-control">
+              <div class="tuner-label-row">
+                <label for="sb-detail">02B · 分材质粗糙与凹凸</label>
+                <output class="mono-readout" id="sb-val-detail">100%</output>
+              </div>
+              <input type="range" id="sb-detail" min="0" max="100" step="1" value="100" />
+            </div>
+
+            <div class="sb-control">
+              <div class="tuner-label-row">
+                <label for="sb-ambient">03A · 环境补光强度</label>
+                <output class="mono-readout" id="sb-val-ambient">0.28</output>
+              </div>
+              <input type="range" id="sb-ambient" min="0.15" max="1.60" step="0.01" value="0.28" />
+            </div>
+
+            <div class="sb-control">
+              <div class="tuner-label-row">
+                <label for="sb-shadow">03B · 模拟接触阴影</label>
+                <output class="mono-readout" id="sb-val-shadow">100%</output>
+              </div>
+              <input type="range" id="sb-shadow" min="0" max="100" step="1" value="100" />
+            </div>
+
+            <div class="sb-control">
+              <div class="tuner-label-row">
+                <label for="sb-exposure">04 · 曝光（Exposure）</label>
+                <output class="mono-readout" id="sb-val-exposure">1.05</output>
+              </div>
+              <input type="range" id="sb-exposure" min="0.70" max="1.60" step="0.01" value="1.05" />
+            </div>
+          </div>
+
+          <div class="sb-bottom-row">
+            <div class="sb-seg-wrap">
+              <span class="tuner-label">色彩映射：</span>
+              <div class="seg-group" role="group" aria-label="自由实验色彩映射">
+                <button type="button" class="seg-btn" data-sb-tm="linear">Linear</button>
+                <button type="button" class="seg-btn" data-sb-tm="aces">ACES</button>
+                <button type="button" class="seg-btn is-active" data-sb-tm="agx">AgX</button>
+              </div>
+            </div>
+
+            <div class="sb-seg-wrap" id="sb-specimen-wrap" hidden>
+              <span class="tuner-label">双球材质：</span>
+              <div class="seg-group" role="group" aria-label="自由实验双球材质">
+                <button type="button" class="seg-btn is-active" data-sb-specimen="tile">琉璃瓦</button>
+                <button type="button" class="seg-btn" data-sb-specimen="marble">汉白玉</button>
+                <button type="button" class="seg-btn" data-sb-specimen="wood">朱漆木</button>
+              </div>
+            </div>
+
+            <span class="status-badge" id="sb-state-badge">精修预设</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Prompt Card (Shown clearly below stage, emphasized on Summary & Sandbox) -->
+      <section class="prompt-panel" id="prompt-panel" hidden aria-label="通用 AI Agent 3D 质感检查提示词">
+        <div class="prompt-header">
+          <div>
+            <span class="status-badge">带走复用 · 适用任何 Blender / 3D 工程</span>
+            <h2 class="prompt-title">通用 AI Agent 3D 质感体检与修正指令</h2>
+            <p class="prompt-desc">
+              不写死具体物件名。跑正式渲染前先让 Agent 只读导出材质与灯光清单，再按四条物理规则改好、局部抽帧对比确认。注：本网页用模拟接触阴影演示落地感；正式 Blender 工程请开启环境光遮蔽（如 Cycles AO 或渲染通道 / 屏幕空间 AO）。
+            </p>
+          </div>
+          <button type="button" class="btn-primary" id="btn-copy-prompt">复制通用指令</button>
+        </div>
+
+        <pre class="prompt-code" id="prompt-code">请先不要盲目提高采样数或整片重渲，按下面三步对当前 3D 工程执行「只读体检 + 物理质感修正」：
+
+1. 只读全量体检（禁止修改原文件）：
+   写一个检查脚本读取当前工程全部真实材质节点、灯光列表与色彩管理设置，导出 inspect_report.json，重点标出：
+   - 所有非真实发光物体却设置了自发光（Emission &gt; 0）的材质；
+   - 非金属材质（石材、木材、陶瓷、植被、布料、漆面等）被错设金属度（Metallic &gt; 0）的条目；
+   - 粗糙度一刀切且缺少微观凹凸细节的材质；
+   - 环境补光或多余泛光过强、把暗部冲平的灯光设置；
+   - 当前色彩管理（View Transform）是否为无电影高光压缩的直出设置。
+
+2. 按四条物理规则分步修正（保存为新版本工程，保留原工程备份）：
+   - 归零假自发光：保留灯具和透光窗纸等有意设置的发光效果，其余建筑与自然材质自发光强度强制归 0。
+   - 锁死非金属边界并拉开粗糙度：非金属材质 Metallic 设为 0；按物理材质拉开 Roughness（釉面偏润、木漆半哑、石材哑光）并保留表面凹凸。
+   - 控制环境补光与缝隙落地阴影：降低过满的环境底光，保留主方向光与真实功能灯对比，并在建筑交界、柱脚与台阶处通过材质 AO / 几何遮蔽或接触阴影压实落地感。
+   - 切换电影级色彩映射（如 AgX / ACES）：在固定合理曝光下对比亮部窗格与石材高光，避免直接截断死白。
+
+3. 局部同机位对比验证：
+   只抽 1–2 个代表性近景框选渲染修正前后对比图，汇报改动前后的材质数量、光影与耗时变化，确认无误后再启动序列渲染。</pre>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Ethan J（@AHAUJDD）· Windows 零代码精确控制 AI 影像与 3D 实操</span>
+      <div class="footer-links">
+        <a href="https://x.com/AHAUJDD" target="_blank" rel="noopener noreferrer">X (@AHAUJDD)</a>
+        <a href="#top">返回顶部</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./lab.js"></script>
+</body>
+</html>

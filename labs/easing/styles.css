@@ -1,0 +1,6 @@
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.handle{fill:#5e6ad2;stroke:#f7f8f8;stroke-width:2;cursor:grab;touch-action:none}
+.handle:active{cursor:grabbing}
+#stats{font-family:"Linear Mono",Consolas,monospace}
+.guide{stroke:#8a8f98;stroke-dasharray:4 3}
+.hit{fill:transparent;touch-action:none;cursor:grab}
